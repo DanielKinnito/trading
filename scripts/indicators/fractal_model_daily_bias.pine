@@ -7,6 +7,7 @@ grpModel   = 'General Settings'
 showAlerts = input.bool(true, 'Alerts?', group = grpModel, inline = 'alerts', tooltip = "To turn on the alerts, follow these steps:\n\n1) Make sure that the 'Alerts?' toggle is ON.\n2) Find, and click on, the three dots next to the indicator title on the top left of your chart, or right-click on the indicator on the chart.\n3) Click 'Add Alert on Fractal Model'\n4) Choose the Alert Name, if you wish, and confirm by clicking 'Create'")
 showEarlyCisdAlerts = input.bool(false, 'Early CISD Alerts?', group = grpModel, inline = 'alerts', tooltip = "The global 'Alerts?' toggle above acts as a master switch. If it is OFF, Early CISD alerts will not fire even if this toggle is ON.")
 showHistory = input.int(1, 'History', minval = 0, maxval = 40, group = grpModel, tooltip = 'Number of past setups (valid or invalidated) to keep drawn on the chart. 0 = unlimited.')
+maxLookbackBars = input.int(1200, 'Max Lookback Bars', minval = 300, maxval = 5000, group = grpModel, tooltip = 'Limits heavy historical calculations to the most recent N bars (1200 = ~20h on 1m, ~4 days on 5m) to prevent TradingView free-tier RE10110 timeout.')
 grpBias        = 'TTrades Daily Bias'
 biasMode       = input.string('Auto Daily', 'Bias Mode', options = ['Auto Daily', 'Manual', 'Neutral'], group = grpBias, tooltip = "Auto Daily: Evaluates yesterday's daily candle mechanically using TTrades rules with dynamic intraday invalidation.\nManual: Uses the manual setting below.\nNeutral: Disables bias filtering.")
 biasManual     = input.string('Neutral', 'Manual Bias', options = ['Neutral', 'Bullish', 'Bearish'], group = grpBias, active = biasMode == 'Manual')
@@ -153,48 +154,7 @@ tbl_show_time    = input.bool(true,  'Time?',    inline = 'tbl_rows', group = gr
 tbl_show_date    = input.bool(true,  'Date?',    inline = 'tbl_rows', group = grpDash)
 
 
-var string GRP_SMT   = "SMT Divergence"
-var string GRP_INFO  = "SMT Status Label"
-
-// ============================================================
-// SMT SETTINGS (SMT Divergence Engine)
-// ============================================================
-show_smt           = input.bool(false, "Show SMT", group=GRP_SMT, inline="smtmain")
-smt_useManualPair   = input.bool(false, "Manual", group=GRP_SMT, inline="smtmain")
-smt_manualPair      = input.symbol("CME_MINI:MNQ1!", "", group=GRP_SMT, inline="smtmain")
-smt_pair1_inverse   = input.bool(false, "Inverse?", group=GRP_SMT, inline="smtmain",
-     tooltip="Turn on for negatively-correlated pairs (e.g. DXY vs EURUSD, VIX vs SPX). When on, a bearish divergence is confirmed by the comparison symbol making a fresh LOW (not a failed high), and a bullish divergence by it making a fresh HIGH (not a failed low).")
-
-smt_swingLen       = input.int(3, "Swing Length", minval=1, group=GRP_SMT)
-smt_lookback       = input.int(200, "Structure Lookback Bars", minval=10, group=GRP_SMT)
-smt_pairLagBars    = input.int(1, "Max Pair Swing Distance", minval=1, group=GRP_SMT)
-smt_mergeNearby    = input.bool(true, "Merge Nearby SMTs", group=GRP_SMT)
-smt_mergeBars      = input.int(12, "Merge Distance", minval=1, group=GRP_SMT)
-smt_deleteInvalid  = input.bool(false, "Delete Invalidated SMT", group=GRP_SMT)
-smt_invalOnClose   = input.bool(false, "Invalidate Only On Close", group=GRP_SMT)
-
-smt_minTicks           = 2.0
-smt_overlapBufferTicks = 2.0
-smt_avoidSwingOverlap  = true
-
-smt_lineColor = input.color(color.purple, "Color", group=GRP_SMT, inline="smtline")
-smt_lineWidth = input.int(1, "Width", minval=1, maxval=5, group=GRP_SMT, inline="smtline")
-smt_lineStyle = input.string("Solid", "Type", options=["Solid", "Dashed", "Dotted"], group=GRP_SMT, inline="smtline")
-
-smt_showLabels = input.bool(true, "Label", group=GRP_SMT, inline="smtlabel")
-smt_labelBg    = input.color(color.new(color.white, 100), "BG", group=GRP_SMT, inline="smtlabel")
-smt_labelText  = input.color(color.black, "Text", group=GRP_SMT, inline="smtlabel")
-smt_labelSize  = input.string("Small", "Size", options=["Tiny", "Small", "Normal", "Large", "Huge"], group=GRP_SMT, inline="smtlabel")
-
-smt_useSecondPair = input.bool(false, "Use Second Comparison Symbol", group=GRP_SMT, inline="smtpair2")
-smt_secondPair    = input.symbol("CBOT_MINI:YM1!", "Second Comparison Symbol", group=GRP_SMT, inline="smtpair2")
-smt_pair2_inverse = input.bool(false, "Inverse?", group=GRP_SMT, inline="smtpair2")
-
-show_smt_info = input.bool(true, "Show Status Label", group=GRP_INFO)
-smt_info_pos  = input.string("Top Right", "Location", group=GRP_INFO, options=["Top Right", "Bottom Right", "Top Left", "Bottom Left", "Top Center", "Bottom Center"])
-smt_info_size = input.string(size.normal, "Text Size", group=GRP_INFO, options=[size.tiny, size.small, size.normal, size.large])
-smt_info_text_c = input.color(color.new(color.black, 0),   "Text Color", group=GRP_INFO)
-smt_info_bg_c   = input.color(color.new(color.white, 100), "Background", group=GRP_INFO)
+// SMT Engine omitted in this edition to stay under TradingView's 0.5s free-tier limit.
 
 //#region [CONSTANTS AND STATE]
 
@@ -919,7 +879,7 @@ var int   bullIndexFixed = na
 var float bearLevelFixed = na
 var int   bearIndexFixed = na
 
-bool runHeavy = showHistory == 0 or (last_bar_index - bar_index <= math.max(3000, showHistory * 400))
+bool runHeavy = showHistory == 0 ? (last_bar_index - bar_index <= 3000) : (last_bar_index - bar_index <= math.min(maxLookbackBars, math.max(1200, showHistory * 300)))
 
 if runHeavy and low == l0 and low < l1
     if (dw[0] or eq[0]) and (up[1] or eq[1]) and not (eq[0] and eq[1])
@@ -1078,10 +1038,27 @@ if runHeavy and showVlines and periodChanged
 
 //#region [LIQUIDITY LEVELS]
 
-bool runLiq  = showLiq and (last_bar_index - bar_index <= 2500)
-liqPivotHigh = runLiq ? ta.pivothigh(high, liqSwingLen, liqSwingLen) : na
-liqPivotLow  = runLiq ? ta.pivotlow(low, liqSwingLen, liqSwingLen) : na
-liqPivotBar  = bar_index - liqSwingLen
+bool runLiq  = showLiq and (last_bar_index - bar_index <= maxLookbackBars)
+float liqPivotHigh = na
+float liqPivotLow  = na
+int   liqPivotBar  = bar_index - liqSwingLen
+if runLiq and bar_index > liqSwingLen * 2
+    float candH = high[liqSwingLen]
+    float candL = low[liqSwingLen]
+    bool isH = true
+    bool isL = true
+    for k = 0 to liqSwingLen * 2
+        if k != liqSwingLen
+            if high[k] >= candH
+                isH := false
+            if low[k] <= candL
+                isL := false
+            if not isH and not isL
+                break
+    if isH
+        liqPivotHigh := candH
+    if isL
+        liqPivotLow := candL
 
 addLiqLine(array<line> lns, array<label> lbs, array<float> prices, array<bool> swept, float price, int pBar, string txt) =>
     ln = line.new(pBar, price, bar_index, price, xloc.bar_index, extend.none, liqColor, lineStyleFromStr(liqStyleStr), liqWidth)
@@ -1134,7 +1111,7 @@ if runLiq
 // ═══════════════════════════════════════════════════════════════════════════
 tf_mins   = timeframe.isintraday ? (timeframe.in_seconds() / 60.0) : 9999.0
 show_kz   = timeframe.isintraday and tf_mins <= kz_max_tf
-bool run_sessions = last_bar_index - bar_index <= 3000
+bool run_sessions = last_bar_index - bar_index <= maxLookbackBars
 
 in_asian  = run_sessions and show_kz and not na(time(timeframe.period, sess_asian,  "America/New_York"))
 in_london = run_sessions and show_kz and not na(time(timeframe.period, sess_london, "America/New_York"))
@@ -1478,388 +1455,3 @@ if barstate.islast and tbl_show
 if not tbl_show and not na(wm)
     table.delete(wm)
     wm := na
-
-// ============================================================
-// SMT DIVERGENCE ENGINE — SMT Divergence Engine: Auto/Manual Pair + Optional
-// Second Pair, both with independent Inverse support and a status label.
-// ============================================================
-smt_ticker = str.upper(syminfo.ticker)
-
-f_smt_clean_symbol_label(string s) =>
-    string[] parts = str.split(s, ":")
-    array.size(parts) > 1 ? array.get(parts, array.size(parts) - 1) : s
-
-f_smt_table_position(string p) =>
-    p == "Top Right"    ? position.top_right  :
-     p == "Top Left"    ? position.top_left   :
-     p == "Bottom Left" ? position.bottom_left :
-     p == "Top Center"  ? position.top_center :
-     p == "Bottom Center" ? position.bottom_center : position.bottom_right
-
-f_smt_pair_registry(string _ticker) =>
-    string p = ""
-    if str.contains(_ticker, "MES")
-        p := "MNQ1!"
-    else if str.contains(_ticker, "MNQ")
-        p := "MES1!"
-    else if str.contains(_ticker, "MYM")
-        p := "MES1!"
-    else if str.contains(_ticker, "M2K")
-        p := "MES1!"
-    else if str.contains(_ticker, "ES")
-        p := "NQ1!"
-    else if str.contains(_ticker, "NQ")
-        p := "ES1!"
-    else if str.contains(_ticker, "YM")
-        p := "ES1!"
-    else if str.contains(_ticker, "RTY")
-        p := "ES1!"
-    else if str.contains(_ticker, "BTC")
-        p := "ETH1!"
-    else if str.contains(_ticker, "ETH")
-        p := "BTC1!"
-    else if str.contains(_ticker, "MGC")
-        p := "SIL1!"
-    else if str.contains(_ticker, "SIL")
-        p := "MGC1!"
-    else if str.contains(_ticker, "GC")
-        p := "SI1!"
-    else if str.contains(_ticker, "SI")
-        p := "GC1!"
-    else if str.contains(_ticker, "EURUSD")
-        p := "GBPUSD"
-    else if str.contains(_ticker, "GBPUSD")
-        p := "EURUSD"
-    else if str.contains(_ticker, "NAS100")
-        p := "US500"
-    else if str.contains(_ticker, "US500")
-        p := "NAS100"
-    else if str.contains(_ticker, "GOLD") or str.contains(_ticker, "XAU")
-        p := "SI1!"
-    p
-
-smt_autoPair = f_smt_pair_registry(smt_ticker)
-smt_pair1    = smt_useManualPair ? smt_manualPair : smt_autoPair
-smt_pair2    = smt_useSecondPair ? smt_secondPair : ""
-smt_hasPair  = smt_pair1 != ""
-smt_active   = show_smt and smt_hasPair
-
-if show_smt and not smt_hasPair
-    runtime.error("No SMT auto pair detected for this chart symbol. Enable Manual and pick a comparison symbol.")
-
-f_smt_pair_tag(string sym, bool inv) =>
-    f_smt_clean_symbol_label(sym) + (inv ? " (inv)" : "")
-
-smt_status = not show_smt ? "SMT: Off" :
-             not smt_hasPair ? "SMT: Off" :
-             smt_useSecondPair ? "SMT: " + f_smt_pair_tag(smt_pair1, smt_pair1_inverse) + " + " + f_smt_pair_tag(smt_pair2, smt_pair2_inverse) :
-             "SMT: " + f_smt_pair_tag(smt_pair1, smt_pair1_inverse)
-
-smt_label_pair1 = smt_useSecondPair ? f_smt_pair_tag(smt_pair1, smt_pair1_inverse) : "SMT"
-smt_label_pair2 = f_smt_pair_tag(smt_pair2, smt_pair2_inverse)
-
-smt_p1High = smt_active ? request.security(smt_pair1, timeframe.period, high) : na
-smt_p1Low  = smt_active ? request.security(smt_pair1, timeframe.period, low) : na
-smt_p2High = smt_active and smt_useSecondPair ? request.security(smt_pair2, timeframe.period, high) : na
-smt_p2Low  = smt_active and smt_useSecondPair ? request.security(smt_pair2, timeframe.period, low) : na
-
-smt_cPH_raw  = ta.pivothigh(high, smt_swingLen, smt_swingLen)
-smt_cPL_raw  = ta.pivotlow(low, smt_swingLen, smt_swingLen)
-smt_p1PH_raw = ta.pivothigh(smt_p1High, smt_swingLen, smt_swingLen)
-smt_p1PL_raw = ta.pivotlow(smt_p1Low, smt_swingLen, smt_swingLen)
-smt_p2PH_raw = ta.pivothigh(smt_p2High, smt_swingLen, smt_swingLen)
-smt_p2PL_raw = ta.pivotlow(smt_p2Low, smt_swingLen, smt_swingLen)
-
-smt_cPH  = smt_active ? smt_cPH_raw : na
-smt_cPL  = smt_active ? smt_cPL_raw : na
-smt_p1PH = smt_active ? smt_p1PH_raw : na
-smt_p1PL = smt_active ? smt_p1PL_raw : na
-smt_p2PH = smt_active and smt_useSecondPair ? smt_p2PH_raw : na
-smt_p2PL = smt_active and smt_useSecondPair ? smt_p2PL_raw : na
-
-smt_pivotBar = bar_index - smt_swingLen
-
-var float[] smt_cHighs = array.new_float()
-var int[]   smt_cHighBars = array.new_int()
-var float[] smt_cLows = array.new_float()
-var int[]   smt_cLowBars = array.new_int()
-
-var float[] smt_p1Highs = array.new_float()
-var int[]   smt_p1HighBars = array.new_int()
-var float[] smt_p1Lows = array.new_float()
-var int[]   smt_p1LowBars = array.new_int()
-
-var float[] smt_p2Highs = array.new_float()
-var int[]   smt_p2HighBars = array.new_int()
-var float[] smt_p2Lows = array.new_float()
-var int[]   smt_p2LowBars = array.new_int()
-
-var line[]  smt_lines = array.new_line()
-var label[] smt_labels = array.new_label()
-var int[]   smt_bars = array.new_int()
-var float[] smt_prices = array.new_float()
-var string[] smt_types = array.new_string()
-var float[] smt_scores = array.new_float()
-
-f_smt_delete(int _i) =>
-    line.delete(array.get(smt_lines, _i))
-    label _lb = array.get(smt_labels, _i)
-    if not na(_lb)
-        label.delete(_lb)
-    array.remove(smt_lines, _i)
-    array.remove(smt_labels, _i)
-    array.remove(smt_bars, _i)
-    array.remove(smt_prices, _i)
-    array.remove(smt_types, _i)
-    array.remove(smt_scores, _i)
-
-f_smt_score(float _a, float _b) =>
-    math.abs(_a - _b) / syminfo.mintick
-
-f_smt_line_style(string _style) =>
-    _style == "Dashed" ? line.style_dashed : _style == "Dotted" ? line.style_dotted : line.style_solid
-
-f_smt_label_size(string _size) =>
-    _size == "Tiny" ? size.tiny : _size == "Normal" ? size.normal : _size == "Large" ? size.large : _size == "Huge" ? size.huge : size.small
-
-f_smt_line_price(int _x1, float _y1, int _x2, float _y2, int _x) =>
-    _x2 == _x1 ? _y2 : _y1 + (_y2 - _y1) * (_x - _x1) / (_x2 - _x1)
-
-f_smt_has_overlap(string _type, int _x1, float _y1, int _x2, float _y2) =>
-    bool blocked = false
-    float buffer = smt_overlapBufferTicks * syminfo.mintick
-
-    if smt_avoidSwingOverlap and _x2 > _x1
-        if _type == "Bearish" and array.size(smt_cHighs) > 0
-            for j = array.size(smt_cHighs) - 1 to 0
-                int b = array.get(smt_cHighBars, j)
-                if b > _x1 and b < _x2
-                    float swingHigh = array.get(smt_cHighs, j)
-                    float lineAtSwing = f_smt_line_price(_x1, _y1, _x2, _y2, b)
-                    if swingHigh >= lineAtSwing - buffer
-                        blocked := true
-                        break
-
-        if _type == "Bullish" and array.size(smt_cLows) > 0
-            for j = array.size(smt_cLows) - 1 to 0
-                int b = array.get(smt_cLowBars, j)
-                if b > _x1 and b < _x2
-                    float swingLow = array.get(smt_cLows, j)
-                    float lineAtSwing = f_smt_line_price(_x1, _y1, _x2, _y2, b)
-                    if swingLow <= lineAtSwing + buffer
-                        blocked := true
-                        break
-
-    blocked
-
-f_smt_add(string _type, int _x1, float _y1, int _x2, float _y2, float _score, string _txt) =>
-    bool skip = _score < smt_minTicks
-
-    if not skip and f_smt_has_overlap(_type, _x1, _y1, _x2, _y2)
-        skip := true
-
-    if not skip and smt_mergeNearby and array.size(smt_lines) > 0
-        for i = array.size(smt_lines) - 1 to 0
-            string oldType = array.get(smt_types, i)
-            int oldBar = array.get(smt_bars, i)
-            float oldScore = array.get(smt_scores, i)
-
-            if oldType == _type and math.abs(_x2 - oldBar) <= smt_mergeBars
-                if _score > oldScore
-                    f_smt_delete(i)
-                else
-                    skip := true
-                break
-
-    if not skip
-        line ln = line.new(_x1, _y1, _x2, _y2, color=smt_lineColor, width=smt_lineWidth, style=f_smt_line_style(smt_lineStyle))
-        label lb = smt_showLabels ? label.new(_x2, _y2, _txt, style=_type == "Bearish" ? label.style_label_down : label.style_label_up, textcolor=smt_labelText, color=smt_labelBg, size=f_smt_label_size(smt_labelSize)) : na
-
-        array.push(smt_lines, ln)
-        array.push(smt_labels, lb)
-        array.push(smt_bars, _x2)
-        array.push(smt_prices, _y2)
-        array.push(smt_types, _type)
-        array.push(smt_scores, _score)
-
-f_smt_nearest(array<int> _barsArr, array<float> _valsArr, int _targetBar, int _maxDist) =>
-    float val = na
-    int b = na
-    int bestDist = 100000
-
-    if array.size(_barsArr) > 0
-        for i = array.size(_barsArr) - 1 to 0
-            int swingBar = array.get(_barsArr, i)
-            int dist = math.abs(swingBar - _targetBar)
-
-            if dist <= _maxDist and dist < bestDist
-                bestDist := dist
-                b := swingBar
-                val := array.get(_valsArr, i)
-
-    [val, b]
-
-// 1) Store pair pivots first so same-zone pair swings are available.
-if smt_active and not na(smt_p1PH)
-    array.push(smt_p1Highs, smt_p1PH)
-    array.push(smt_p1HighBars, smt_pivotBar)
-
-if smt_active and not na(smt_p1PL)
-    array.push(smt_p1Lows, smt_p1PL)
-    array.push(smt_p1LowBars, smt_pivotBar)
-
-if smt_active and smt_useSecondPair and not na(smt_p2PH)
-    array.push(smt_p2Highs, smt_p2PH)
-    array.push(smt_p2HighBars, smt_pivotBar)
-
-if smt_active and smt_useSecondPair and not na(smt_p2PL)
-    array.push(smt_p2Lows, smt_p2PL)
-    array.push(smt_p2LowBars, smt_pivotBar)
-
-// _pHighs/_pHighBars and _pLows/_pLowBars are the pair's full pivot-high and pivot-low
-// histories. On a normal (positively correlated) pair, a bearish divergence is confirmed
-// against the pair's HIGHS (it should also break higher). On an INVERSE pair (e.g. DXY vs
-// EURUSD), the pair is expected to move the opposite way, so confirmation is checked
-// against the pair's LOWS instead (it should be making a fresh low while chart makes a
-// fresh high) — a divergence is when that expected opposite move fails to happen.
-f_smt_detect_bearish(float _curChartHigh, int _curChartBar, array<float> _pHighs, array<int> _pHighBars, array<float> _pLows, array<int> _pLowBars, bool _inverse, string _txt) =>
-    array<float> pSeries     = _inverse ? _pLows : _pHighs
-    array<int>   pSeriesBars = _inverse ? _pLowBars : _pHighBars
-
-    if array.size(smt_cHighs) > 0 and array.size(pSeries) > 1
-        [curPairVal, curPairBar] = f_smt_nearest(pSeriesBars, pSeries, _curChartBar, smt_pairLagBars)
-
-        if not na(curPairVal)
-            float bestScore = na
-            int bestBar = na
-            float bestPrice = na
-
-            for i = array.size(smt_cHighs) - 1 to 0
-                int refChartBar = array.get(smt_cHighBars, i)
-
-                if _curChartBar > refChartBar and _curChartBar - refChartBar <= smt_lookback
-                    float refChartHigh = array.get(smt_cHighs, i)
-                    [refPairVal, refPairBar] = f_smt_nearest(pSeriesBars, pSeries, refChartBar, smt_pairLagBars)
-
-                    if not na(refPairVal)
-                        bool chartBreak = _curChartHigh > refChartHigh
-                        // Normal: pair should also break higher. Inverse: pair should break lower.
-                        bool pairBreak  = _inverse ? (curPairVal < refPairVal) : (curPairVal > refPairVal)
-
-                        if chartBreak != pairBreak
-                            float pairMoveScore = math.abs(curPairVal - refPairVal) / syminfo.mintick
-                            float score = math.max(f_smt_score(_curChartHigh, refChartHigh), pairMoveScore)
-
-                            if na(bestScore) or score > bestScore
-                                bestScore := score
-                                bestBar := refChartBar
-                                bestPrice := refChartHigh
-
-            if not na(bestScore)
-                f_smt_add("Bearish", bestBar, bestPrice, _curChartBar, _curChartHigh, bestScore, _txt)
-
-f_smt_detect_bullish(float _curChartLow, int _curChartBar, array<float> _pHighs, array<int> _pHighBars, array<float> _pLows, array<int> _pLowBars, bool _inverse, string _txt) =>
-    array<float> pSeries     = _inverse ? _pHighs : _pLows
-    array<int>   pSeriesBars = _inverse ? _pHighBars : _pLowBars
-
-    if array.size(smt_cLows) > 0 and array.size(pSeries) > 1
-        [curPairVal, curPairBar] = f_smt_nearest(pSeriesBars, pSeries, _curChartBar, smt_pairLagBars)
-
-        if not na(curPairVal)
-            float bestScore = na
-            int bestBar = na
-            float bestPrice = na
-
-            for i = array.size(smt_cLows) - 1 to 0
-                int refChartBar = array.get(smt_cLowBars, i)
-
-                if _curChartBar > refChartBar and _curChartBar - refChartBar <= smt_lookback
-                    float refChartLow = array.get(smt_cLows, i)
-                    [refPairVal, refPairBar] = f_smt_nearest(pSeriesBars, pSeries, refChartBar, smt_pairLagBars)
-
-                    if not na(refPairVal)
-                        bool chartBreak = _curChartLow < refChartLow
-                        // Normal: pair should also break lower. Inverse: pair should break higher.
-                        bool pairBreak  = _inverse ? (curPairVal > refPairVal) : (curPairVal < refPairVal)
-
-                        if chartBreak != pairBreak
-                            float pairMoveScore = math.abs(curPairVal - refPairVal) / syminfo.mintick
-                            float score = math.max(f_smt_score(_curChartLow, refChartLow), pairMoveScore)
-
-                            if na(bestScore) or score > bestScore
-                                bestScore := score
-                                bestBar := refChartBar
-                                bestPrice := refChartLow
-
-            if not na(bestScore)
-                f_smt_add("Bullish", bestBar, bestPrice, _curChartBar, _curChartLow, bestScore, _txt)
-
-// 2) Run detection (arrays are now populated)
-if smt_active and not na(smt_cPH)
-    f_smt_detect_bearish(smt_cPH, smt_pivotBar, smt_p1Highs, smt_p1HighBars, smt_p1Lows, smt_p1LowBars, smt_pair1_inverse, smt_label_pair1)
-    if smt_useSecondPair
-        f_smt_detect_bearish(smt_cPH, smt_pivotBar, smt_p2Highs, smt_p2HighBars, smt_p2Lows, smt_p2LowBars, smt_pair2_inverse, smt_label_pair2)
-
-if smt_active and not na(smt_cPL)
-    f_smt_detect_bullish(smt_cPL, smt_pivotBar, smt_p1Highs, smt_p1HighBars, smt_p1Lows, smt_p1LowBars, smt_pair1_inverse, smt_label_pair1)
-    if smt_useSecondPair
-        f_smt_detect_bullish(smt_cPL, smt_pivotBar, smt_p2Highs, smt_p2HighBars, smt_p2Lows, smt_p2LowBars, smt_pair2_inverse, smt_label_pair2)
-
-// 3) Store current chart pivots (for the next bar's detection)
-if smt_active and not na(smt_cPH)
-    array.push(smt_cHighs, smt_cPH)
-    array.push(smt_cHighBars, smt_pivotBar)
-
-if smt_active and not na(smt_cPL)
-    array.push(smt_cLows, smt_cPL)
-    array.push(smt_cLowBars, smt_pivotBar)
-
-smt_maxSwings = 150
-
-if array.size(smt_cHighs) > smt_maxSwings
-    array.shift(smt_cHighs)
-    array.shift(smt_cHighBars)
-
-if array.size(smt_cLows) > smt_maxSwings
-    array.shift(smt_cLows)
-    array.shift(smt_cLowBars)
-
-if array.size(smt_p1Highs) > smt_maxSwings
-    array.shift(smt_p1Highs)
-    array.shift(smt_p1HighBars)
-
-if array.size(smt_p1Lows) > smt_maxSwings
-    array.shift(smt_p1Lows)
-    array.shift(smt_p1LowBars)
-
-if array.size(smt_p2Highs) > smt_maxSwings
-    array.shift(smt_p2Highs)
-    array.shift(smt_p2HighBars)
-
-if array.size(smt_p2Lows) > smt_maxSwings
-    array.shift(smt_p2Lows)
-    array.shift(smt_p2LowBars)
-
-if smt_active and smt_deleteInvalid and array.size(smt_lines) > 0
-    for i = array.size(smt_lines) - 1 to 0
-        string typ = array.get(smt_types, i)
-        float lvl = array.get(smt_prices, i)
-
-        bool bearInvalid = typ == "Bearish" and (smt_invalOnClose ? close > lvl : high > lvl)
-        bool bullInvalid = typ == "Bullish" and (smt_invalOnClose ? close < lvl : low < lvl)
-
-        if bearInvalid or bullInvalid
-            f_smt_delete(i)
-
-// ============================================================
-// SMT STATUS LABEL
-// ============================================================
-var table smt_info_tbl = na
-if show_smt_info
-    if na(smt_info_tbl)
-        smt_info_tbl := table.new(f_smt_table_position(smt_info_pos), 1, 1, bgcolor=smt_info_bg_c, frame_width=0, border_width=0)
-    table.cell(smt_info_tbl, 0, 0, smt_status, text_size=smt_info_size, text_halign=text.align_center, text_valign=text.align_center, text_color=smt_info_text_c, bgcolor=smt_info_bg_c)
-
-alertcondition(smt_active, "SMT Divergence", "SMT divergence engine running")
-
-//#endregion
